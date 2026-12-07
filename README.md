@@ -99,9 +99,9 @@ Open `webcam_test.mp4` in the `webcam_test` subfolder of your configured data fo
 
 ## Citation
 
-A [JOSS paper](paper/paper.md) describing the software is in preparation. For now, if you use `etho` or components of it in your research, please check the **Cite this repository** button in the repository sidebar or cite:
+The [JOSS manuscript](paper/paper.md) describes the software. If you use `etho` or components of it in your research, use the **Cite this repository** button or cite the software as follows:
 
-Clemens, J. (2026). `Etho`: A Python framework for coordinating stimuli, data acquisition, and hardware control in neuroscience experiments. doi:10.5281/zenodo.20110619
+Clemens, J. (2026). etho: A Python framework for coordinating stimuli, data acquisition, and hardware control in neuroscience experiments. [10.5281/zenodo.20110619](https://doi.org/10.5281/zenodo.20110619)
 
 
 

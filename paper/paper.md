@@ -1,5 +1,5 @@
 ---
-title: '`etho`: A Python framework for coordinating stimuli, data acquisition, and hardware control in neuroscience experiments'
+title: 'etho: A Python framework for coordinating stimuli, data acquisition, and hardware control in neuroscience experiments'
 tags:
   - Python
   - neuroscience
@@ -14,7 +14,7 @@ authors:
     orcid: 0000-0003-4200-8097
     affiliation: 1
 affiliations:
- - name: Carl von Ossietzky University, Oldenburg, Germany
+ - name: Carl von Ossietzky Universität Oldenburg, Germany
    index: 1
    ror: 033n9gh91
 date: 10 May 2026
