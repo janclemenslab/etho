@@ -195,47 +195,116 @@ class ImageWriterCV2(ImageCallback):
 
 @for_all_methods(log_exceptions(logger))
 @register_callback
-class ImageWriterPyAV(ImageCallback):
-    """Save H.264 video using PyAV."""
+class ImageWriterAV(ImageCallback):
+    """Write camera frames with PyAV, using daio.video.VideoWriter's encoder options."""
 
-    SUFFIX: str = ".mp4"
-    FRIENDLY_NAME = "save_pyav"
+    SUFFIX = ".mp4"
+    FRIENDLY_NAME = "save_av"
     TIMESTAMPS_ONLY = False
 
-    def __init__(self, data_source, *, poll_timeout=0.01, **kwargs):
-        super().__init__(data_source=data_source, poll_timeout=poll_timeout, **kwargs)
+    def __init__(
+        self,
+        data_source,
+        *,
+        file_name,
+        frame_rate=25,
+        frame_width=None,
+        frame_height=None,
+        poll_timeout=0.01,
+        rate=0,
+        codec="libx264",
+        fps=None,
+        frame_shape=None,
+        pix_fmt="yuv420p",
+        input_format="bgr24",
+        suffix=SUFFIX,
+        **options,
+    ):
+        super().__init__(
+            data_source, poll_timeout=poll_timeout, rate=rate, file_name=file_name,
+            frame_rate=frame_rate, frame_width=frame_width, frame_height=frame_height,
+        )
+        self.container = None
 
         import av
 
         self.av = av
+        self.filename = f"{file_name}{suffix}"
+        self.codec = codec
+        self.pix_fmt = pix_fmt
+        if input_format not in ("bgr24", "rgb24"):
+            raise ValueError("input_format must be 'bgr24' or 'rgb24' for color frames.")
+        self.input_format = input_format
+        self.frame_shape = tuple(frame_shape[:2]) if frame_shape is not None else None
+        self.next_pts = 0
 
-        self.container = None
+        fps = frame_rate if fps is None else fps
+        if not np.isfinite(float(fps)) or float(fps) <= 0:
+            raise ValueError(f"fps must be a positive number, got {fps}.")
+        # Recover common rates such as 30000/1001, retaining precision for unusual rates.
+        self.fps = Fraction(str(fps))
+        if isinstance(fps, (float, np.floating)):
+            rounded = self.fps.limit_denominator(1001)
+            self.fps = rounded if abs(rounded - fps) <= 1e-6 * fps else self.fps.limit_denominator(1_000_000)
+
+        if codec == "libx264":
+            options = {"crf": 23, "preset": "superfast", **options}
+        self.bit_rate = options.pop("bit_rate", 1_000_000 if codec == "h264" else None)
+        self.options = {key: str(value) for key, value in options.items() if value is not None}
+
+    def _open(self, height, width):
+        container = self.av.open(self.filename, "w")
+        try:
+            stream = container.add_stream(self.codec, rate=self.fps, height=height, width=width, pix_fmt=self.pix_fmt, options=self.options)
+            if self.bit_rate is not None:
+                stream.bit_rate = int(self.bit_rate)
+            stream.codec_context.open()
+        except Exception as exc:
+            container.close()
+            if isinstance(exc, self.av.FFmpegError) and self.pix_fmt == "yuv420p" and (height % 2 or width % 2):
+                raise ValueError(f"{self.codec} with yuv420p requires even dimensions, got {height}x{width}. Try pix_fmt='yuv444p'.") from exc
+            raise
+        self.container = container
+        self.stream = stream
+        self.frame_shape = (height, width)
 
     def _loop(self, data):
-        if hasattr(self.data_source, "WHOAMI") and self.data_source.WHOAMI == "array":
-            image = data
+        if self.CLEAN:
+            raise ValueError("Cannot write to a closed video.")
+        image = data if getattr(self.data_source, "WHOAMI", None) == "array" else data[0]
+        if image.ndim == 3 and image.shape[2] == 1:
+            image = image[..., 0]
+        if image.ndim == 2:
+            frame_format = "gray"
+        elif image.ndim == 3 and image.shape[2] == 3:
+            frame_format = self.input_format
         else:
-            image, timestamp = data
+            raise ValueError(f"Unsupported frame shape: {image.shape}")
+        if self.frame_shape is not None and image.shape[:2] != self.frame_shape:
+            raise ValueError(f"Frame shape {image.shape[:2]} differs from the video frame shape {self.frame_shape}.")
 
-        if self.container is None:
-            self.container = self.av.open(self.file_name + self.SUFFIX, "w")
-            self.stream = self.container.add_stream("libx264", rate=Fraction(str(self.frame_rate)))
-            self.stream.width = image.shape[1]
-            self.stream.height = image.shape[0]
-            self.stream.pix_fmt = "yuv420p"
-
-        frame_format = "gray" if image.ndim == 2 else "bgr24"
         frame = self.av.VideoFrame.from_ndarray(image, format=frame_format)
-        for packet in self.stream.encode(frame):
-            self.container.mux(packet)
+        if self.container is None:
+            self._open(*image.shape[:2])
+        frame.pts = self.next_pts
+        self.container.mux(self.stream.encode(frame))
+        self.next_pts += 1
 
     def _cleanup(self):
-        if self.container is not None:
-            for packet in self.stream.encode():
-                self.container.mux(packet)
-            self.container.close()
+        try:
+            if self.container is not None:
+                with self.container as container:
+                    container.mux(self.stream.encode())
+        finally:
             self.container = None
-        super()._cleanup()
+            super()._cleanup()
+
+
+@register_callback
+class ImageWriterPyAV(ImageWriterAV):
+    """Keep existing save_pyav protocols and imports working."""
+
+    FRIENDLY_NAME = "save_pyav"
 
 
 @for_all_methods(log_exceptions(logger))
@@ -557,6 +626,7 @@ class ImageWriterH5(BaseCallback):
             self.f.close()
         else:
             logging.debug(f"{self.file_name} already closed.")
+        super()._cleanup()
 
 
 @for_all_methods(log_exceptions(logging.getLogger(__name__)))
@@ -619,6 +689,7 @@ class ImageWriterZarr(BaseCallback):
             self.f.close()
         except:
             logger.debug(f"{self.file_name} already closed.")
+        super()._cleanup()
 
 
 @for_all_methods(log_exceptions(logger))

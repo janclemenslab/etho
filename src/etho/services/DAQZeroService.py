@@ -316,17 +316,18 @@ class DAQ(BaseZeroService):
         if hasattr(self, "_thread_timer"):
             self._thread_timer.cancel()
 
-        for callback in self.callbacks:
-            try:
-                callback.finish()
-            except Exception as e:
-                self.log.warning(e)
-
+        # Stop producing samples before waiting for the writers to drain.
         try:
             self.taskAI.StopTask()
             self.log.warning("   stoppedAI")
         except InvalidTaskError as e:
             self.log.warning(e)
+
+        for callback in self.callbacks:
+            try:
+                callback.finish()
+            except Exception as e:
+                self.log.warning(e)
 
         # close any files in the callbacks
         for callback in self.callbacks:

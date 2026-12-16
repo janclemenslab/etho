@@ -4,6 +4,7 @@ import time  # for timer
 import threading
 from . import register_service
 from .hardware import HardwareDevice, HardwareProbe
+from .utils.concurrent_task import QUEUE_CLOSE_TIMEOUT
 from .utils.log_exceptions import for_all_methods, log_exceptions
 from .dlp import dlp_runners
 from ..utils.config import undefaultify
@@ -225,8 +226,8 @@ class DLP(BaseZeroService):
         for task in tasks:
             try:
                 task.close()
-            except Exception as e:
-                pass  # print(e)
+            except Exception:
+                logger.exception("Could not close DLP callback")
         psychopy.core.quit()
 
     def finish(self, stop_service=False):
@@ -236,12 +237,16 @@ class DLP(BaseZeroService):
             self._thread_stopper.set()
         if hasattr(self, "_thread_timer"):
             self._thread_timer.cancel()
-        # clean up code here
+        # The worker owns the output callbacks and closes them after the last flip.
+        worker = getattr(self, "_worker_thread", None)
+        if worker is not None and worker.is_alive():
+            self._thread_start_run.set()
+            worker.join(timeout=QUEUE_CLOSE_TIMEOUT + 1)
+            if worker.is_alive():
+                self.log.warning("DLP worker did not stop in time. Saved data may be incomplete.")
 
         self.log.warning("   stopped ")
-        # mode log file and savefilename
         if stop_service:
-            time.sleep(2)
             self.service_stop()
 
     def disp(self):

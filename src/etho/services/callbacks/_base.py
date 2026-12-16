@@ -40,6 +40,12 @@ class BaseCallback:
         self.RUN = False
 
     def _run(self):
+        try:
+            self._run_loop()
+        finally:
+            self._cleanup()
+
+    def _run_loop(self):
         t1 = 0
         while self.RUN:
             t0 = time.time()
@@ -59,8 +65,6 @@ class BaseCallback:
                     t1 = t0
             else:
                 self.stop()
-
-        self._cleanup()
 
     def _loop(self, data):
         """Override this and do sth with `data`

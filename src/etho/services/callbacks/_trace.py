@@ -204,6 +204,7 @@ class SaveHDF(BaseCallback):
             self.f.close()
         else:
             logger.debug(f"{self.file_name} already closed.")
+        super()._cleanup()
 
 
 @for_all_methods(log_exceptions(logger))
@@ -276,6 +277,7 @@ class SaveZarr(BaseCallback):
             self.f.close()
         except:
             logger.debug(f"{self.file_name} already closed.")
+        super()._cleanup()
 
 
 @for_all_methods(log_exceptions(logger))
@@ -334,6 +336,7 @@ class SaveDLP_HDF(BaseCallback):
             self.f.close()
         else:
             logging.debug(f"{self.file_name} already closed.")
+        super()._cleanup()
 
 
 if __name__ == "__main__":

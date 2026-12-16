@@ -2,12 +2,16 @@
 and a helper class for running tasks in independent processes."""
 from multiprocessing import Process
 import multiprocessing as mp
+import logging
 import time
 import sys
 import numpy as np
 import ctypes
 from typing import Optional, Any, Dict, Callable, Literal
 import multiprocessing.connection
+
+
+QUEUE_CLOSE_TIMEOUT = 30
 
 
 class SharedNumpyArray:
@@ -221,13 +225,20 @@ class ConcurrentTask:
                     )  # frame interval in ms
 
     def close(self, sleep_time: float = 0.5):
-        self.send(self.taskstopsignal)
-        time.sleep(sleep_time)
-        try:
-            self._process.terminate()
-        except AttributeError:
-            pass
-        time.sleep(sleep_time)
+        if not hasattr(self, "_process"):
+            return
+        if self._process.pid is not None:
+            self.send(self.taskstopsignal)
+            # The stop signal follows all queued frames. Wait for the writer to flush
+            # and close the file, even on macOS where finish() cannot query qsize().
+            self._process.join(timeout=QUEUE_CLOSE_TIMEOUT if self.comms == "queue" else sleep_time)
+            if self._process.is_alive():
+                self._process.terminate()
+                self._process.join(timeout=sleep_time)
+            if self.comms == "queue" and self._process.exitcode != 0:
+                logging.warning("%s stopped abnormally. Queued data may be incomplete.", self._process.name)
+                # The queue feeder can block indefinitely without a reader.
+                self._sender.cancel_join_thread()
         self._sender.close()
         del self._process
         del self._sender

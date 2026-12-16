@@ -8,6 +8,7 @@ import queue
 from typing import Optional, Union, Dict, Any
 import psutil
 
+from .services.utils.concurrent_task import QUEUE_CLOSE_TIMEOUT
 from .utils.tui import rich_information
 
 from . import config
@@ -26,6 +27,29 @@ def timed(fn, s, *args, **kwargs):
     finally:
         timer.cancel()
     return result
+
+
+def _wait_for_recorders(services):
+    # Timed services stop themselves after their callbacks have finished writing.
+    pids = {
+        pid
+        for key, service in services.items()
+        if service_module.service_base_name(key) in {"GCM", "DAQ", "DLP"}
+        for pid in service.pid or ()
+    }
+    pending = [child for child in psutil.Process().children(recursive=True) if child.pid in pids]
+    if pending:
+        _, alive = psutil.wait_procs(pending, timeout=QUEUE_CLOSE_TIMEOUT)
+        if alive:
+            logging.warning("Timed out waiting for recording services. Saved data may be incomplete.")
+
+
+def _finish_services(services):
+    for name, service in services.items():
+        try:
+            service.finish()
+        except Exception:
+            logging.exception("Could not finish %s", name)
 
 
 def kill_child_processes():
@@ -235,17 +259,13 @@ def cli_progress(
                     STOPPED_PREMATURELY = True
         time.sleep(1)
         if STOPPED_PREMATURELY:
-            logging.info("Finishing jobs.")
-            for service_name, service in services.items():
-                logging.info(f"   {service_name}")
-                try:
-                    service.finish()
-                except Exception as e:
-                    logging.warning("     Failed.")
-                    print(e)
-                logging.info("       done.")
-
+            _finish_services(services)
         time.sleep(4)
+        if not STOPPED_PREMATURELY:
+            _wait_for_recorders(services)
+    except KeyboardInterrupt:
+        _finish_services(services)
+        raise
     finally:
         logging.info("Cleaning up jobs.")
         kill_child_processes()
