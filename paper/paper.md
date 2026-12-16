@@ -37,7 +37,7 @@ Behavioral neuroscience experiments are inherently multimodal. Experiments often
 
 Labs therefore often resort to custom scripts to integrate heterogeneous hardware environments. While such scripts can be flexible, they are often difficult to reuse across rigs, users, and projects, especially when experiments involve multiple asynchronous data streams and require precise logging of stimuli, timing, and metadata. These challenges are particularly acute in academic environments, where personnel turnover every 2–5 years can make long-term maintenance and reproducibility difficult. In addition, custom scripts often store metadata in idiosyncratic formats, limiting interoperability and complicating data reuse. Flexible, reproducible, and user-friendly experiment control software is therefore needed.
 
-`etho` addresses this gap by providing a configurable Python framework for multi-device behavioral experiments. It is designed for laboratories that run repeated experimental protocols across one or more rigs and require the flexibility of a programmable system without embedding all experimental logic directly in scripts. In contrast to vendor-specific solutions, the system is hardware-agnostic and extensible, allowing it to adapt as new hardware devices and experimental paradigms are introduced.
+`Etho` addresses this gap by providing a configurable Python framework for multi-device behavioral experiments. It is designed for laboratories that run repeated experimental protocols across one or more rigs and require the flexibility of a programmable system without embedding all experimental logic directly in scripts. In contrast to vendor-specific solutions, the system is hardware-agnostic and extensible, allowing it to adapt as new hardware devices and experimental paradigms are introduced.
 
 In `etho`, protocols define hardware configurations and acquisition settings, while stimulus playlists specify trial structure and stimulus parameters. This separation supports systematic experimental variation while keeping hardware settings, calibration information, and acquired data tightly linked and reproducibly associated with each experiment.
 
@@ -51,7 +51,7 @@ Several open-source systems address parts of the experimental control problem, b
 
 # Software design
 
-`etho` is organized modularly around __services__, __protocols__, __playlists__, and __callbacks__ (\autoref{fig:flow}).
+`Etho` is organized modularly around __services__, __protocols__, __playlists__, and __callbacks__ (\autoref{fig:flow}).
 Services define hardware interfaces. An experiment is defined by a protocol and a playlist. Protocols list and parameterize services and callbacks for processing and saving acquired data. Playlists specify trial structure and stimuli.
 
 __Services__ encapsulate hardware-specific functionality. Current service classes include support for multiple camera backends, National Instruments data-acquisition boards, sound playback, optogenetic LED control, environmental monitoring, DLP-projector stimulation, and remote control of ScanImage calcium imaging rigs. To help configure a rig, the `etho hardware` CLI command and the GUI list detected devices such as cameras and National Instruments data-acquisition boards.
